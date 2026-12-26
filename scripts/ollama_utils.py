@@ -10,16 +10,6 @@ import logging
 import requests
 
 
-def check_ollama(base_url: str = "http://localhost:11434") -> bool:
-    """Return True if the Ollama server is reachable."""
-    try:
-        resp = requests.get(f"{base_url}/api/tags", timeout=5)
-        resp.raise_for_status()
-        return True
-    except requests.RequestException:
-        return False
-
-
 def warm_up_model(model: str, config: dict, logger: logging.Logger) -> None:
     """Load model with keep_alive=-1 so it stays in memory for the entire run."""
     ollama_cfg = config.get("ollama", {})

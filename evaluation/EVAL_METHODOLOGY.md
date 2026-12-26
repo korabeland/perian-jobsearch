@@ -68,7 +68,7 @@ These are pass/fail gates. A model that can't produce valid JSON reliably is dis
 ```
 J(A, E) = |A ∩ E| / |A ∪ E|, where A and E are lowercased sets
 ```
-- `requirements_jaccard()` in `level_1_extraction/run_test.py:58–68`.
+- The Jaccard helper was removed from `level_1_extraction/run_test.py` as dead code; the live key-requirements score uses `requirements_semantic()` (§2.4).
 - **Known limitation:** Exact string comparison means "Salesforce Service Cloud" vs "Salesforce" = zero overlap. This penalizes valid paraphrases.
 - **Planned improvement:** Semantic matching via embedding similarity (see §2.4).
 
@@ -132,7 +132,7 @@ Exact string matching penalizes valid paraphrases ("CX Manager" vs "Customer Exp
 
 **Planned implementation for Perian:** Use `nomic-embed-text` (already installed in Ollama, 768-dim embeddings) instead of BERT to stay local-first. Threshold: 0.80 cosine similarity for a "match."
 - Primary targets: `key_requirements` (replace Jaccard) and `domain` (allow "observability" ≈ "monitoring").
-- Proposed module: `evaluation/semantic.py` with `embed_text()`, `cosine_similarity()`, `semantic_match(threshold=0.80)`.
+- Proposed module: `evaluation/semantic.py` with `embed_text()`, `cosine_similarity()`, `best_semantic_match(threshold=0.80)`.
 
 ### 2.5 Synthesis Metrics (L6)
 

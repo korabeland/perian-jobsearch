@@ -17,15 +17,6 @@ ROOT = Path(__file__).resolve().parent.parent
 EVAL_SET = ROOT / "state" / "triage-eval-set.json"
 OLLAMA_URL = "http://localhost:11434/api/chat"
 
-SYSTEM_PROMPT_V1 = """You are a job listing classifier. Given a job listing, decide if it is relevant to this profile:
-
-Target roles: Customer Experience, Customer Success, Product Management, Customer Operations, Analytics
-Target seniority: Manager through Director level
-Target domains: SaaS, B2B technology, AI/ML, developer tools
-
-Respond with ONLY a JSON object: {"relevant": true} or {"relevant": false}
-Do not explain. Do not add any other text."""
-
 SYSTEM_PROMPT_V2 = """You are a job listing pre-screener. Your job is to reject only the OBVIOUS mismatches. When in doubt, say relevant.
 
 Reject these: trades, medical, food service, legal, accounting, pure engineering/development, retail, logistics, administrative assistants, recruitment.

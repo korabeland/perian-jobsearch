@@ -23,7 +23,6 @@ sys.path.insert(0, str(ROOT))
 from evaluation.helpers import run_n_times
 
 from autoresearch.shared import (
-    load_autoresearch_config,
     render_prompt,
 )
 
@@ -290,46 +289,3 @@ def run_safety_gate(model: str, ar_config: dict) -> dict:
         "capabilities": capabilities,
         "regressions": regressions,
     }
-
-
-# ---------------------------------------------------------------------------
-# Git operations
-# ---------------------------------------------------------------------------
-
-
-def git_commit_prompt(template_type: str, message: str, ar_config: dict) -> bool:
-    """Commit the prompt file with an autoresearch prefix."""
-    prefix = ar_config["git"]["commit_prefix"]
-    prompt_path = f"prompts/{template_type}.md"
-    full_message = f"{prefix} {message}"
-
-    try:
-        subprocess.run(
-            ["git", "add", prompt_path],
-            check=True, capture_output=True, cwd=str(ROOT),
-        )
-        subprocess.run(
-            ["git", "commit", "-m", full_message],
-            check=True, capture_output=True, cwd=str(ROOT),
-        )
-        logger.info(f"Committed: {full_message}")
-        return True
-    except subprocess.CalledProcessError as e:
-        logger.error(f"Git commit failed: {e.stderr}")
-        return False
-
-
-def git_revert_last() -> bool:
-    """Revert the last commit."""
-    try:
-        subprocess.run(
-            ["git", "revert", "--no-edit", "HEAD"],
-            check=True, capture_output=True, cwd=str(ROOT),
-        )
-        logger.info("Reverted last commit")
-        return True
-    except subprocess.CalledProcessError as e:
-        logger.error(f"Git revert failed: {e.stderr}")
-        return False
-
-

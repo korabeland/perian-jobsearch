@@ -32,7 +32,6 @@ ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
 
 from evaluation.helpers import (
-    call_ollama,
     load_config,
     load_plan,
     load_profile,

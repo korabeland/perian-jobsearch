@@ -62,18 +62,6 @@ def cosine_similarity(a: list[float], b: list[float]) -> float:
     return dot / (norm_a * norm_b)
 
 
-def semantic_match(
-    candidate: str, reference: str, threshold: float = 0.80
-) -> tuple[bool, float]:
-    """Check if candidate semantically matches reference.
-
-    Returns (matches, similarity_score).
-    """
-    embeddings = embed_texts([candidate, reference])
-    score = cosine_similarity(embeddings[0], embeddings[1])
-    return score >= threshold, round(score, 4)
-
-
 def best_semantic_match(
     candidate: str,
     references: list[str],

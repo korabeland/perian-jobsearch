@@ -24,7 +24,6 @@ from evaluation.helpers import (
     call_ollama,
     parse_json_response,
     extract_logprob_stats,
-    load_profile,
 )
 import time
 
