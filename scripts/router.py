@@ -35,9 +35,6 @@ class Router:
         # Per-run escalation tracking, keyed by step_id
         self.escalation_stats: dict[str, dict] = {}
 
-        # Track which models are currently loaded (for keep-alive management)
-        self.loaded_models: set[str] = set()
-
     # ------------------------------------------------------------------
     # Config loading
     # ------------------------------------------------------------------

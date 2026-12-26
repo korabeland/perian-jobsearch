@@ -38,7 +38,6 @@ import argparse
 import json
 import random
 import sys
-import time
 from collections import Counter
 from pathlib import Path
 
@@ -48,7 +47,6 @@ sys.path.insert(0, str(ROOT))
 from evaluation.helpers import (
     EXTRACT_REQUIRED_FIELDS,
     build_extract_prompt,
-    build_score_prompt,
     call_ollama,
     load_config,
     parse_json_response,
@@ -326,73 +324,6 @@ def generate_l4_candidates(entries: list[dict],
         })
 
     return candidates
-
-
-# ---------------------------------------------------------------------------
-# Hard negatives
-# ---------------------------------------------------------------------------
-
-def generate_hard_negatives(entries: list[dict], level: int,
-                             n: int = 20) -> list[dict]:
-    """Generate edge-case test candidates per level.
-
-    Produces cases designed to trip up models: garbled formatting,
-    ambiguous titles, contradictory signals.
-    """
-    selected = _select_diverse(entries, min(n * 2, len(entries)))
-    negatives = []
-
-    for i, entry in enumerate(selected[:n]):
-        listing = entry["listing_text"]
-        case_id = f"harvest_neg_l{level}_{i+1:03d}"
-
-        if level in (1, 2):
-            # Garble formatting: remove colons, shuffle lines
-            lines = listing.strip().splitlines()
-            random.Random(i).shuffle(lines)
-            garbled = "\n".join(lines)
-            negatives.append({
-                "id": case_id,
-                "description": f"Hard negative L{level}: garbled format",
-                "input": garbled,
-                "expected_output": None,
-                "tags": ["harvested", "hard_negative", "garbled"],
-                "notes": "Shuffled lines to test format robustness.",
-                "review_status": "needs_ground_truth",
-            })
-        elif level == 3:
-            # Contradictory signals in extracted JSON
-            parsed = parse_json_response(entry.get("model_response", ""))
-            if parsed:
-                # Inject contradictory seniority
-                modified = dict(parsed)
-                modified["seniority"] = "junior"  # Force mismatch with likely senior listing
-                negatives.append({
-                    "id": case_id,
-                    "description": f"Hard negative L3: contradictory seniority",
-                    "input": modified,
-                    "expected_output": None,
-                    "tags": ["harvested", "hard_negative", "contradictory"],
-                    "notes": "Seniority forced to junior for senior-looking listing.",
-                    "review_status": "needs_ground_truth",
-                })
-        elif level == 4:
-            parsed = parse_json_response(entry.get("model_response", ""))
-            if parsed:
-                negatives.append({
-                    "id": case_id,
-                    "description": f"Hard negative L4: ambiguous match",
-                    "input": {
-                        "profile_summary": None,
-                        "listing": parsed,
-                    },
-                    "expected_conclusion": None,
-                    "tags": ["harvested", "hard_negative", "ambiguous"],
-                    "notes": "Ambiguous edge case for causal reasoning.",
-                    "review_status": "needs_ground_truth",
-                })
-
-    return negatives
 
 
 # ---------------------------------------------------------------------------

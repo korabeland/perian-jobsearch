@@ -14,10 +14,8 @@ import csv
 import hashlib
 import json
 import logging
-import os
 import re
 import statistics
-import sys
 import time
 from datetime import datetime, timezone
 from pathlib import Path
@@ -666,6 +664,9 @@ def step_extract(
         escalation = router.should_escalate("extract", lp_stats, model_config)
         escalated = False
         escalation_response = None
+        # Model that produced raw_response; changes only when escalation succeeds
+        model_used = model
+        model_used_id = model_config["id"]
 
         if escalation["escalate"]:
             if escalation["mode"] == "active":
@@ -685,6 +686,7 @@ def step_extract(
                 if escalation_response:
                     raw_response = escalation_response.get("response", "")
                     model_used = target["ollama_name"]
+                    model_used_id = target["id"]
                     escalated = True
                     logger.info(f"  Escalation complete ({elapsed_esc:.1f}s)")
                 else:
@@ -707,8 +709,8 @@ def step_extract(
             "step_id": "extract",
             "prompt": full_prompt,
             "raw_response": raw_response,
-            "model": model,
-            "model_id": model_config["id"],
+            "model": model_used,
+            "model_id": model_used_id,
             "timestamp": datetime.now(timezone.utc).isoformat(),
             "llm_time_s": round(elapsed, 2),
         }
@@ -888,6 +890,8 @@ def step_score(
         # --- Confidence escalation check ---
         escalation = router.should_escalate("score", lp_stats, model_config)
         escalated = False
+        model_used = model
+        model_used_id = model_config["id"]
 
         if escalation["escalate"]:
             if escalation["mode"] == "active":
@@ -905,6 +909,8 @@ def step_score(
 
                 if escalation_response:
                     raw_response = escalation_response.get("response", "")
+                    model_used = target["ollama_name"]
+                    model_used_id = target["id"]
                     escalated = True
                     logger.info(f"  Escalation complete ({elapsed_esc:.1f}s)")
                 else:
@@ -926,8 +932,8 @@ def step_score(
             "step_id": "score",
             "prompt": full_prompt,
             "raw_response": raw_response,
-            "model": model,
-            "model_id": model_config["id"],
+            "model": model_used,
+            "model_id": model_used_id,
             "timestamp": datetime.now(timezone.utc).isoformat(),
             "llm_time_s": round(elapsed, 2),
         }

@@ -4,7 +4,7 @@
 Runs each test case through the extraction prompt N times and measures:
 - field_accuracy: % of fields matching ground truth (averaged across runs)
 - schema_compliance: % of outputs with valid JSON and all required fields
-- key_requirements_overlap: Jaccard similarity of requirement sets
+- key_requirements_overlap: semantic similarity of requirement sets (embeddings)
 - compensation_accuracy: exact match on compensation sub-fields
 """
 
@@ -55,19 +55,6 @@ def field_match(actual, expected, alternatives=None) -> bool:
     if alternatives and actual in alternatives:
         return True
     return False
-
-
-def requirements_jaccard(actual: list, expected: list) -> float:
-    """Legacy Jaccard similarity — kept for backwards comparison."""
-    if not actual and not expected:
-        return 1.0
-    if not actual or not expected:
-        return 0.0
-    a = {s.lower() for s in actual}
-    e = {s.lower() for s in expected}
-    intersection = a & e
-    union = a | e
-    return len(intersection) / len(union) if union else 0.0
 
 
 def requirements_semantic(actual: list, expected: list) -> float:

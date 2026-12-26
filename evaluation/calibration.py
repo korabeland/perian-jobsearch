@@ -212,30 +212,6 @@ def calibration_report(results_path: str, n_bins: int = 5) -> dict:
 
 
 # ---------------------------------------------------------------------------
-# Logprob-based confidence (stubs — blocked by Ollama 0.20.0)
-# ---------------------------------------------------------------------------
-
-def compute_logprob_confidence(logprob_stats: dict) -> float | None:
-    """Compute confidence from token logprobs.
-
-    Blocked: Ollama 0.20.0 does not return logprobs from /api/chat.
-    When support lands, convert mean_logprob to a probability:
-        confidence = exp(mean_logprob)
-    """
-    # Ollama 0.20.0 does not return logprobs — return None
-    return None
-
-
-def compute_logprob_ece(results_path: str) -> float | None:
-    """Compute ECE using logprob-derived confidence.
-
-    Blocked: Ollama 0.20.0 does not return logprobs from /api/chat.
-    """
-    # Ollama 0.20.0 does not return logprobs — return None
-    return None
-
-
-# ---------------------------------------------------------------------------
 # CLI
 # ---------------------------------------------------------------------------
 

@@ -16,7 +16,7 @@ import sys
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
-from evaluation.stats import bootstrap_ci, format_ci, scores_significantly_different
+from evaluation.stats import format_ci, scores_significantly_different
 
 RESULTS_DIR = Path(__file__).resolve().parent / "results"
 

@@ -18,11 +18,6 @@ CAPABILITY_ORDER = [
     "extraction", "classification", "conditional_reasoning",
     "causal_reasoning", "synthesis", "json_output", "nuanced_judgment",
 ]
-CAP_SHORT = ["ext", "cls", "cond", "causal", "synth", "json", "nuance"]
-
-ACTIVE_FLEET_MODELS = set()
-
-
 def load_active_fleet():
     """Load active fleet model names from model-fleet.json."""
     if not FLEET_PATH.exists():

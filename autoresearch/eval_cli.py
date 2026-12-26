@@ -27,7 +27,7 @@ from autoresearch.prompt_loop import (
     split_holdout,
     validate_mutation,
 )
-from autoresearch.shared import load_autoresearch_config, render_prompt
+from autoresearch.shared import load_autoresearch_config
 from evaluation.helpers import load_config, load_plan, load_profile, load_prompt_template
 
 

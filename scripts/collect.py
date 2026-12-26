@@ -21,7 +21,6 @@ import json
 import logging
 import os
 import re
-import sys
 import time
 from datetime import datetime, timezone, timedelta
 from pathlib import Path
@@ -822,7 +821,6 @@ def _parse_linkedin_alert(html_body: str) -> list[dict]:
         # Parse: "Title Company · Location Salary"
         # Split on · (middot) — first part has title + company, rest has location + salary
         parts = text.split('·', 1)
-        title_company = parts[0].strip()
         location_salary = parts[1].strip() if len(parts) > 1 else ""
 
         # Title is typically longer; company is the last 1-2 words.

@@ -25,7 +25,7 @@ RESULTS_DIR = Path(__file__).resolve().parent / "results"
 sys.path.insert(0, str(ROOT))
 
 from evaluation.helpers import load_config, get_system_context
-from evaluation.stats import bootstrap_ci, format_ci
+from evaluation.stats import bootstrap_ci
 from scripts.fleet_log import log_event
 
 # Bump this when test cases, ground truth, or scoring logic change.
