@@ -281,7 +281,7 @@ Scoring dimensions and weights:
 Each item should be a JSON object with:
 - "input": a pre-extracted job listing (the JSON object that would come out of the extraction step, with fields: title, company, seniority, remote_policy, domain, key_requirements, compensation)
 - "expected_output": the correct scoring result with:
-  - "scores": object with title_match, domain_match, seniority_match, requirements_fit, compensation_fit — each having "score" (0.0-1.0), "tolerance" (0.10-0.20), and "reasoning"
+  - "scores": object with title_match, domain_match, seniority_match, requirements_fit, compensation_fit — each having "score" (0.0-1.0) and "reasoning"
   - "total_score_range": [min, max] expected range for total_score
   - "expected_bonus": boolean (should a bonus be applied?)
   - "expected_penalty": boolean (should a penalty be applied?)
@@ -461,7 +461,6 @@ def _quick_score_score(output: dict, expected: dict) -> float:
     for dim in dims:
         exp = exp_scores.get(dim, {})
         exp_val = exp.get("score", 0.5) if isinstance(exp, dict) else 0.5
-        tolerance = exp.get("tolerance", 0.15) if isinstance(exp, dict) else 0.15
 
         out_dim = out_scores.get(dim, {})
         out_val = out_dim.get("score") if isinstance(out_dim, dict) else None
