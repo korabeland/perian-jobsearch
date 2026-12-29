@@ -29,6 +29,25 @@ inputs/*.jsonl ─► ingest ─► dedup ─► prefilter ─► triage (2B) �
   `plan.yaml` (`prompts/score.md`); deterministic floor penalties are applied after.
 - **rank / output** — filter by `min_score`, sort, and write a markdown briefing.
 
+### Adversarial challenge (optional)
+
+After a run, a model from a different family ("Aragorn", `gemma4:26b`) second-guesses the
+high scores, and you rule on each disagreement. It is not part of `runner.py`.
+
+```bash
+ollama pull gemma4:26b                # about 17 GB
+python3 scripts/aragorn_challenge.py  # challenge the latest run
+python3 scripts/feedback.py pending   # list disagreements
+python3 scripts/feedback.py review    # rule on them one by one
+```
+
+The challenge reads the scoring step's raw output in `run-log/`, before floor penalties, and
+by default takes only scores above 0.7 (`--threshold`). `--batch` instead samples items from
+all past runs, and `--dry-run` shows what would be sent. Results go to
+`state/aragorn-challenges.json`, and your verdicts to `state/feedback.json`. The prompt is
+`prompts/challenge.md`; its pay range and penalty rules are written out by hand, so update
+them when you change your profile or `plan.yaml`.
+
 ## Quickstart
 
 ```bash
@@ -102,6 +121,7 @@ config/
   env.yaml            ← Ollama connection settings
 scripts/
   runner.py           ← the pipeline (ingest → … → briefing)
+  aragorn_challenge.py ← second-model challenge of high scores (optional)
   collect.py          ← fetch listings from job boards / ATS watchlists
   router.py           ← picks the cheapest qualifying model; escalates on low confidence
   ollama_utils.py     ← keep-alive / warm-up helpers
