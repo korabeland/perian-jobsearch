@@ -45,7 +45,8 @@ The challenge reads the scoring step's raw output in `run-log/`, before floor pe
 by default takes only scores above 0.7 (`--threshold`). `--batch` instead samples items from
 all past runs (run it again after an interruption to finish the same batch), and `--dry-run`
 shows what would be sent. Results go to
-`state/aragorn-challenges.json`, and your verdicts to `state/feedback.json`. The prompt is
+`state/aragorn-challenges.json`, and your verdicts to `state/feedback.json`. A score you correct
+gets the same score snapping and floor penalties as one from the pipeline. The prompt is
 `prompts/challenge.md`; its pay range and penalty rules are written out by hand, so update
 them when you change your profile or `plan.yaml`.
 

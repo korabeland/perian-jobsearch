@@ -10,18 +10,57 @@ sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "scripts"))
 
 import aragorn_challenge as challenge
 import feedback
+import runner
 
 
 class CorrectedScoreTest(unittest.TestCase):
+    # A strong listing: every rating at the top of the rubric.
+    TOP = {"title_match": 1.0, "domain_match": 1.0, "seniority_match": 1.0,
+           "requirements_fit": 1.0, "compensation_fit": 1.0}
+
+    def correct(self, dims, company_size="midmarket", suggested=None):
+        """Correct a logged score; `suggested` is the reviewer-accepted ratings."""
+        score = {"scores": {d: {"score": s, "reasoning": ""} for d, s in dims.items()},
+                 "bonuses_applied": [], "penalties_applied": []}
+        listing = {"title": "CX Manager", "company": "Intercom", "company_size": company_size}
+        log = {"score": {"raw_response": json.dumps(score)},
+               "extract": {"raw_response": json.dumps(listing)}}
+        item = {"item_id": "a", "challenges": [
+            {"dimension": d, "suggested_score": s} for d, s in (suggested or {}).items()]}
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        penalty_log = Path(tmp.name) / "floor_penalties.json"
+        with mock.patch.object(feedback, "lookup_item_in_log", return_value=log), \
+                mock.patch.object(runner, "FLOOR_PENALTIES_PATH", penalty_log):
+            out = feedback.build_corrected_scoring(item, Path("run"))
+        # That file is the pipeline's history; a review must not add to it.
+        self.assertFalse(penalty_log.exists())
+        return json.loads(out)
+
     def test_uses_the_plan_weights(self):
-        # Only domain and seniority score, so the total is their two plan weights.
-        dims = {"title_match": 0, "domain_match": 1, "seniority_match": 0.5,
-                "requirements_fit": 0, "compensation_fit": 0}
-        raw = json.dumps({"scores": {d: {"score": s, "reasoning": ""} for d, s in dims.items()}})
-        with mock.patch.object(feedback, "lookup_item_in_log",
-                               return_value={"score": {"raw_response": raw}}):
-            out = feedback.build_corrected_scoring({"item_id": "a"}, Path("run"))
-        self.assertEqual(json.loads(out)["total_score"], 0.275)  # 0.15 + 0.5 * 0.25
+        # title 0.4 * 0.25 (clears its floor) + domain 0.15 + seniority 0.5 * 0.25
+        # + compensation 0.2 * 0.15 (the rubric's lowest rating).
+        dims = {"title_match": 0.4, "domain_match": 1, "seniority_match": 0.5,
+                "requirements_fit": 0, "compensation_fit": 0.2}
+        self.assertEqual(self.correct(dims)["total_score"], 0.405)
+
+    def test_takes_the_pipeline_penalty_for_a_very_low_title_match(self):
+        out = self.correct(self.TOP, suggested={"title_match": 0.0})
+        self.assertEqual(out["total_score"], 0.5)  # 0.75 - 0.25
+
+    def test_takes_the_pipeline_penalty_for_a_very_low_seniority_match(self):
+        out = self.correct(self.TOP, suggested={"seniority_match": 0.0})
+        self.assertEqual(out["total_score"], 0.55)  # 0.75 - 0.20
+
+    def test_takes_the_pipeline_penalty_for_a_very_large_company(self):
+        out = self.correct(self.TOP, company_size="enterprise",
+                           suggested={"domain_match": 0.0})
+        self.assertEqual(out["total_score"], 0.55)  # 0.85 - 0.30
+
+    def test_snaps_an_accepted_rating_to_the_rubric_as_the_pipeline_does(self):
+        out = self.correct(self.TOP, suggested={"title_match": 0.8})
+        self.assertEqual(out["scores"]["title_match"]["score"], 0.7)
+        self.assertEqual(out["total_score"], 0.925)  # 0.75 + 0.7 * 0.25
 
 
 class ResumedBatchTest(unittest.TestCase):
