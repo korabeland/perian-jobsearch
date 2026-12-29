@@ -45,6 +45,7 @@ BATCH_SCRATCH_PATH = STATE_DIR / "batch-in-progress.json"
 # Aragorn uses gemma4:26b — cross-family adversarial challenger (MoE, 3.8B active)
 ARAGORN_MODEL_ID = "gemma4-26b"
 DEFAULT_THRESHOLD = 0.7
+DEFAULT_SAMPLE_SIZE = 200
 DEFAULT_TRIAGE_DELTA = 0.2
 DISAGREEMENT_DELTA = 0.20
 
@@ -350,10 +351,12 @@ def run_batch(args, config: dict, model_name: str, template: str):
     # Check for in-progress scratch file (crash recovery)
     completed_ids: set[str] = set()
     scratch_results: list[dict] = []
+    saved_size = None
     if BATCH_SCRATCH_PATH.exists():
         scratch = load_json(BATCH_SCRATCH_PATH)
         if isinstance(scratch, dict):
             scratch_results = scratch.get("results", [])
+            saved_size = scratch.get("sample_size")
             completed_ids = {r["item_id"] for r in scratch_results}
             log.info(f"Resuming batch: {len(completed_ids)} items already done")
 
@@ -369,10 +372,16 @@ def run_batch(args, config: dict, model_name: str, template: str):
         existing_ids = {i["item_id"] for i in existing.get("items", [])}
     exclude_ids = existing_ids | completed_ids
 
-    # Sample
-    sample = stratified_sample(all_items, args.sample_size, exclude_ids)
+    # A resumed batch keeps its own size unless a new one is asked for, and
+    # only draws what is still missing from it.
+    sample_size = args.sample_size
+    if sample_size is None:
+        sample_size = saved_size or DEFAULT_SAMPLE_SIZE
+    remaining = max(0, sample_size - len(scratch_results))
+    sample = stratified_sample(all_items, remaining, exclude_ids)
     log.info(f"Stratified sample: {len(sample)} items "
-             f"(requested {args.sample_size}, excluded {len(exclude_ids)} already challenged)")
+             f"(batch size {sample_size}, {len(scratch_results)} already done, "
+             f"excluded {len(exclude_ids)} already challenged)")
 
     # Score distribution of sample
     high = sum(1 for i in sample if i["total_score"] > 0.5)
@@ -380,7 +389,8 @@ def run_batch(args, config: dict, model_name: str, template: str):
     low = sum(1 for i in sample if i["total_score"] < 0.2)
     log.info(f"Sample distribution: {high} high (>0.5), {mid} mid (0.2-0.5), {low} low (<0.2)")
 
-    if not sample:
+    # Saved results still have to reach the output file when nothing is left.
+    if not sample and (args.dry_run or not scratch_results):
         log.info("No items to challenge after exclusions.")
         return
 
@@ -392,13 +402,12 @@ def run_batch(args, config: dict, model_name: str, template: str):
                   f"(score: {s['total_score']:.3f}, run: {s.get('run_log_dir', '?')})")
         return
 
-    # Warm up
-    log.info(f"Warming up {model_name}")
-    warm_up_model(model_name, config, log)
+    if sample:
+        log.info(f"Warming up {model_name}")
+        warm_up_model(model_name, config, log)
 
     # Challenge each item with incremental saves
     results = list(scratch_results)  # start with any recovered results
-    errors = 0
     start_all = time.time()
 
     for i, item in enumerate(sample, 1):
@@ -413,7 +422,6 @@ def run_batch(args, config: dict, model_name: str, template: str):
         results.append(result)
 
         if result["status"] != "ok":
-            errors += 1
             log.warning(f"  Failed: {result.get('error', result.get('status'))}")
         elif result["is_disagreement"]:
             log.info(f"  DISAGREE: {result['original_score']} -> "
@@ -425,15 +433,15 @@ def run_batch(args, config: dict, model_name: str, template: str):
         # Incremental save for crash recovery
         save_json(BATCH_SCRATCH_PATH, {
             "started": datetime.now(timezone.utc).isoformat(),
-            "sample_size": args.sample_size,
+            "sample_size": sample_size,
             "completed": len(results),
             "results": results,
         })
 
     total_time = time.time() - start_all
 
-    # Cool down
-    cool_down_model(model_name, config, log)
+    if sample:
+        cool_down_model(model_name, config, log)
 
     # Apply triage marking (keep all items, mark low-delta as triaged_out)
     ok_results = [r for r in results if r["status"] == "ok"]
@@ -454,11 +462,11 @@ def run_batch(args, config: dict, model_name: str, template: str):
         "run_log_dir": "batch",
         "mode": "batch",
         "model": model_name,
-        "sample_size": args.sample_size,
+        "sample_size": sample_size,
         "triage_delta": args.triage_delta,
-        "items_challenged": len(sample),
+        "items_challenged": len(results),
         "items_ok": len(ok_results),
-        "items_errored": errors,
+        "items_errored": len(results) - len(ok_results),
         "disagreements": len(disagreements),
         "items_after_triage": len(reviewable),
         "agreement_rate": round(agreement_rate, 3),
@@ -472,7 +480,7 @@ def run_batch(args, config: dict, model_name: str, template: str):
     BATCH_SCRATCH_PATH.unlink(missing_ok=True)
 
     # Summary
-    print(f"Aragorn batch: {len(sample)} challenged, {len(disagreements)} disagreements, "
+    print(f"Aragorn batch: {len(results)} challenged, {len(disagreements)} disagreements, "
           f"{len(reviewable)} reviewable (triage delta={args.triage_delta}), "
           f"agreement {agreement_rate:.0%}, {total_time:.0f}s")
 
@@ -485,8 +493,9 @@ def main():
                         help="Show what would be challenged without calling LLM")
     parser.add_argument("--batch", action="store_true",
                         help="Batch challenge: stratified sample across all historical runs")
-    parser.add_argument("--sample-size", type=int, default=200,
-                        help="Total items to sample in batch mode (default: 200)")
+    parser.add_argument("--sample-size", type=int,
+                        help=f"Total items in a batch (default: {DEFAULT_SAMPLE_SIZE}, "
+                             "or the size of the batch being resumed)")
     parser.add_argument("--triage-delta", type=float, default=DEFAULT_TRIAGE_DELTA,
                         help=f"Min |delta| to keep in review queue (default: {DEFAULT_TRIAGE_DELTA})")
     args = parser.parse_args()

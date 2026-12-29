@@ -43,7 +43,8 @@ python3 scripts/feedback.py review    # rule on them one by one
 
 The challenge reads the scoring step's raw output in `run-log/`, before floor penalties, and
 by default takes only scores above 0.7 (`--threshold`). `--batch` instead samples items from
-all past runs, and `--dry-run` shows what would be sent. Results go to
+all past runs (run it again after an interruption to finish the same batch), and `--dry-run`
+shows what would be sent. Results go to
 `state/aragorn-challenges.json`, and your verdicts to `state/feedback.json`. The prompt is
 `prompts/challenge.md`; its pay range and penalty rules are written out by hand, so update
 them when you change your profile or `plan.yaml`.
@@ -131,6 +132,7 @@ scripts/
   enrich_queue.py     ← re-fetch + re-score low-signal items
   fleet_log.py        ← append-only fleet changelog (used by the eval harness)
 inputs/sample.jsonl   ← placeholder listings for the smoke run
+tests/                ← python3 -m unittest discover -s tests
 evaluation/
   run_all.py          ← 6-level capability eval harness
   test_suite/         ← levels 1–6: run_test.py + placeholder test_cases.json

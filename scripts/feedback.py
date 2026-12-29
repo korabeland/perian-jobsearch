@@ -21,21 +21,15 @@ import sys
 from datetime import datetime, timezone
 from pathlib import Path
 
+import yaml
+
 ROOT = Path(__file__).resolve().parent.parent
+PLAN_PATH = ROOT / "plan.yaml"
 STATE_DIR = ROOT / "state"
 FEEDBACK_PATH = STATE_DIR / "feedback.json"
 ARAGORN_PATH = STATE_DIR / "aragorn-challenges.json"
 RUN_LOG_DIR = ROOT / "run-log"
 OUTPUT_DIR = ROOT / "output"
-
-# Standard scoring weights (must match prompts/score.md)
-SCORE_WEIGHTS = {
-    "title_match": 0.25,
-    "domain_match": 0.20,
-    "seniority_match": 0.20,
-    "requirements_fit": 0.20,
-    "compensation_fit": 0.15,
-}
 
 AGENT_NAMES = {"job-search"}
 
@@ -236,8 +230,9 @@ def build_corrected_scoring(item: dict, run_log_dir: Path | None,
             scoring["scores"][dim]["reasoning"] += f" [Aragorn corrected from {challenge.get('original_score', '?')}]"
 
     # Recalculate weighted_total
+    weights = yaml.safe_load(PLAN_PATH.read_text())["scoring"]["dimensions"]
     weighted_total = 0.0
-    for dim, weight in SCORE_WEIGHTS.items():
+    for dim, weight in weights.items():
         dim_data = scoring["scores"].get(dim)
         if dim_data:
             weighted_total += dim_data["score"] * weight
