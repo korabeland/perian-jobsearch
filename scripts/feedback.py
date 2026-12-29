@@ -16,12 +16,15 @@ Subcommands:
 
 import argparse
 import json
+import logging
 import re
 import sys
 from datetime import datetime, timezone
 from pathlib import Path
 
 import yaml
+
+import runner
 
 ROOT = Path(__file__).resolve().parent.parent
 PLAN_PATH = ROOT / "plan.yaml"
@@ -200,7 +203,8 @@ def build_corrected_scoring(item: dict, run_log_dir: Path | None,
 
     Looks up the original score_prompts.json entry, parses the raw response,
     replaces challenged dimensions with Aragorn's suggested scores, and
-    recalculates weighted_total and total_score.
+    recalculates weighted_total and total_score, then applies the pipeline's
+    after-scoring steps (anchor snapping and floor penalties).
 
     If dimension_verdicts is provided, only applies corrections for dimensions
     where the user agreed with Aragorn (verdict == "agree").
@@ -213,7 +217,8 @@ def build_corrected_scoring(item: dict, run_log_dir: Path | None,
     if not score_entry:
         return None
 
-    scoring = parse_json_response(score_entry.get("raw_response", ""))
+    logger = logging.getLogger("perian")
+    scoring = runner.parse_json_response(score_entry.get("raw_response", ""), logger)
     if not scoring or "scores" not in scoring:
         return None
 
@@ -229,20 +234,25 @@ def build_corrected_scoring(item: dict, run_log_dir: Path | None,
             scoring["scores"][dim]["score"] = suggested
             scoring["scores"][dim]["reasoning"] += f" [Aragorn corrected from {challenge.get('original_score', '?')}]"
 
-    # Recalculate weighted_total
-    weights = yaml.safe_load(PLAN_PATH.read_text())["scoring"]["dimensions"]
-    weighted_total = 0.0
-    for dim, weight in weights.items():
-        dim_data = scoring["scores"].get(dim)
-        if dim_data:
-            weighted_total += dim_data["score"] * weight
+    plan = yaml.safe_load(PLAN_PATH.read_text())
+    weights = plan["scoring"]["dimensions"]
+    scoring = runner.snap_dimension_scores(scoring, weights, logger)
+    scoring["weighted_total"] = round(sum(
+        scoring["scores"][dim]["score"] * weight
+        for dim, weight in weights.items() if scoring["scores"].get(dim)
+    ), 3)
+    scoring["total_score"] = round(runner._recalc_total(scoring, weights), 3)
 
-    # Add bonuses/penalties
-    bonuses = sum(b.get("bonus", 0) for b in scoring.get("bonuses_applied", []))
-    penalties = sum(p.get("penalty", 0) for p in scoring.get("penalties_applied", []))
-
-    scoring["weighted_total"] = round(weighted_total, 3)
-    scoring["total_score"] = round(max(0.0, min(1.0, weighted_total + bonuses + penalties)), 3)
+    # Floors read the extracted listing as well as the dimension scores.
+    extract_entry = log_data.get("extract") or {}
+    extracted = runner.parse_json_response(extract_entry.get("raw_response", ""), logger) or {}
+    runner.apply_floor_penalties([{
+        "item_id": item["item_id"],
+        "title": item.get("title", "?"),
+        "company": item.get("company", "?"),
+        "extracted": extracted,
+        "scoring": scoring,
+    }], plan, logger, record=False)
 
     return json.dumps(scoring, ensure_ascii=False)
 

@@ -988,7 +988,8 @@ def step_score(
 FLOOR_PENALTIES_PATH = STATE_DIR / "floor_penalties.json"
 
 
-def apply_floor_penalties(items: list[dict], plan: dict, logger: logging.Logger) -> list[dict]:
+def apply_floor_penalties(items: list[dict], plan: dict, logger: logging.Logger,
+                          record: bool = True) -> list[dict]:
     """Apply floor penalties after LLM scoring.
 
     Two types of penalties:
@@ -997,7 +998,8 @@ def apply_floor_penalties(items: list[dict], plan: dict, logger: logging.Logger)
     2. Extraction floors: if an extracted field matches a specific value,
        subtract the penalty from total_score.
 
-    Logs all activations to state/floor_penalties.json for review.
+    Logs all activations to state/floor_penalties.json for review, unless
+    record is False: that file is the pipeline's history, not the reviewer's.
     """
     dim_floors = plan.get("scoring", {}).get("dimension_floors", [])
     ext_floors = plan.get("scoring", {}).get("extraction_floors", [])
@@ -1067,7 +1069,7 @@ def apply_floor_penalties(items: list[dict], plan: dict, logger: logging.Logger)
                 f"{original_total:.3f} → {new_total:.3f} ({cumulative_penalty:+.3f})"
             )
 
-    if activations:
+    if activations and record:
         # Append to existing log
         existing = load_json(FLOOR_PENALTIES_PATH)
         if not isinstance(existing, list):
@@ -1079,7 +1081,7 @@ def apply_floor_penalties(items: list[dict], plan: dict, logger: logging.Logger)
             f"{len({a['item_id'] for a in activations})} item(s), "
             f"logged to {FLOOR_PENALTIES_PATH.name}"
         )
-    else:
+    elif not activations:
         logger.info("Floor penalties: no activations (all dimensions above thresholds)")
 
     return items
