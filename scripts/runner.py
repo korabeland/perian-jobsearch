@@ -771,7 +771,7 @@ DIMENSION_ANCHORS = {
 }
 
 
-def snap_dimension_scores(scoring: dict, logger: logging.Logger) -> dict:
+def snap_dimension_scores(scoring: dict, weights: dict, logger: logging.Logger) -> dict:
     """Snap dimension scores to nearest valid rubric anchor.
 
     requirements_fit is continuous (fraction) and not snapped.
@@ -799,17 +799,13 @@ def snap_dimension_scores(scoring: dict, logger: logging.Logger) -> dict:
 
     if snapped_any:
         scoring["scores"] = scores
-        scoring["total_score"] = _recalc_total(scoring)
+        scoring["total_score"] = _recalc_total(scoring, weights)
 
     return scoring
 
 
-def _recalc_total(scoring: dict) -> float:
+def _recalc_total(scoring: dict, weights: dict) -> float:
     """Recalculate total_score from dimension scores, bonuses, and penalties."""
-    weights = {
-        "title_match": 0.25, "domain_match": 0.15, "seniority_match": 0.25,
-        "requirements_fit": 0.20, "compensation_fit": 0.15,
-    }
     scores = scoring.get("scores", {})
     weighted = 0.0
     for dim, w in weights.items():
@@ -968,7 +964,7 @@ def step_score(
             continue
 
         # Snap dimension scores to valid rubric anchors
-        scoring = snap_dimension_scores(scoring, logger)
+        scoring = snap_dimension_scores(scoring, plan["scoring"]["dimensions"], logger)
 
         item["scoring"] = scoring
         model_tag = f" [escalated→{router.get_escalation_target()['id']}]" if escalated else ""
