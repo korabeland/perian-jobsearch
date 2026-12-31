@@ -9,6 +9,7 @@ from unittest import mock
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "scripts"))
 
 import aragorn_challenge as challenge
+import enrich_queue
 import feedback
 import runner
 
@@ -61,6 +62,47 @@ class CorrectedScoreTest(unittest.TestCase):
         out = self.correct(self.TOP, suggested={"title_match": 0.8})
         self.assertEqual(out["scores"]["title_match"]["score"], 0.7)
         self.assertEqual(out["total_score"], 0.925)  # 0.75 + 0.7 * 0.25
+
+
+class RescoredListingTest(unittest.TestCase):
+    """Re-scoring a thin listing gives the score the pipeline would (follow-up to #11)."""
+
+    def rescore(self, title_match, company_size, model_total):
+        """Process a one-listing queue; return the listing as saved afterwards."""
+        listing = {"title": "CX Manager", "company": "Intercom", "company_size": company_size}
+        ratings = {"title_match": title_match, "domain_match": 1.0, "seniority_match": 1.0,
+                   "requirements_fit": 1.0, "compensation_fit": 1.0}
+        score = {"scores": {d: {"score": s, "reasoning": ""} for d, s in ratings.items()},
+                 "bonuses_applied": [], "penalties_applied": [],
+                 "weighted_total": model_total, "total_score": model_total}
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        queue = Path(tmp.name) / "enrich-queue.json"
+        penalty_log = Path(tmp.name) / "floor_penalties.json"
+        queue.write_text(json.dumps([{
+            "item_id": "a", "title": "CX Manager", "company": "Intercom",
+            "url": "https://example.com/jobs/1", "score": 0.6}]))
+        with mock.patch.multiple(
+            enrich_queue, QUEUE_PATH=queue,
+            fetch_description=lambda *a: {"success": True, "description": "Lead the CX team."},
+            call_ollama=mock.Mock(side_effect=[
+                {"response": json.dumps(listing)}, {"response": json.dumps(score)}]),
+            warm_up_model=mock.DEFAULT, cool_down_model=mock.DEFAULT,
+        ), mock.patch.object(runner, "FLOOR_PENALTIES_PATH", penalty_log):
+            enrich_queue.process_queue()
+        # The pipeline already logged this listing once; re-scoring must not log it again.
+        self.assertFalse(penalty_log.exists())
+        return json.loads(queue.read_text())[0]
+
+    def test_takes_the_pipeline_floor_penalties(self):
+        out = self.rescore(title_match=0.0, company_size="enterprise", model_total=0.75)
+        self.assertEqual(out["enriched_score"], 0.2)  # 0.75 - 0.25 (title) - 0.30 (size)
+        self.assertEqual(out["score_delta"], -0.4)  # from the queued 0.6
+
+    def test_snaps_ratings_before_checking_the_floors(self):
+        # 0.25 is under the title floor (0.3), but its nearest rubric step, 0.4, is not.
+        out = self.rescore(title_match=0.25, company_size="midmarket", model_total=0.8125)
+        self.assertEqual(out["enriched_score"], 0.85)  # 0.75 + 0.4 * 0.25
 
 
 class ResumedBatchTest(unittest.TestCase):

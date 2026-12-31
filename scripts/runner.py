@@ -999,7 +999,8 @@ def apply_floor_penalties(items: list[dict], plan: dict, logger: logging.Logger,
        subtract the penalty from total_score.
 
     Logs all activations to state/floor_penalties.json for review, unless
-    record is False: that file is the pipeline's history, not the reviewer's.
+    record is False: that file is the pipeline's history, so scripts that
+    re-score its items leave it alone.
     """
     dim_floors = plan.get("scoring", {}).get("dimension_floors", [])
     ext_floors = plan.get("scoring", {}).get("extraction_floors", [])

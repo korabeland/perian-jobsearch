@@ -27,7 +27,8 @@ import requests
 import yaml
 
 from ollama_utils import warm_up_model, cool_down_model
-from runner import inject_variables, load_prompt_template
+from runner import (apply_floor_penalties, inject_variables, load_prompt_template,
+                    snap_dimension_scores)
 from schemas import EXTRACTION_SCHEMA, SCORING_SCHEMA
 
 # ---------------------------------------------------------------------------
@@ -208,7 +209,8 @@ def call_ollama(prompt: str, model: str, config: dict,
 def extract_and_score(item: dict, config: dict, plan: dict,
                       profile: str, model: str,
                       logger: logging.Logger) -> dict | None:
-    """Run extraction + scoring on an enriched item.
+    """Run extraction + scoring on an enriched item, then the pipeline's
+    after-scoring steps (anchor snapping and floor penalties).
 
     Returns dict with extracted, scoring, and total_score, or None on failure.
     """
@@ -263,6 +265,11 @@ def extract_and_score(item: dict, config: dict, plan: dict,
     if not scoring:
         logger.warning(f"Failed to parse scoring for {item['title']}")
         return None
+
+    # Snap first: a rating can snap up to a step that clears its floor.
+    scoring = snap_dimension_scores(scoring, plan["scoring"]["dimensions"], logger)
+    apply_floor_penalties([{**item, "extracted": extracted, "scoring": scoring}],
+                          plan, logger, record=False)
 
     total = scoring.get("total_score", 0)
     logger.info(
