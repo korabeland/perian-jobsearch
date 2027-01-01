@@ -65,10 +65,16 @@ class CorrectedScoreTest(unittest.TestCase):
 
 
 class RescoredListingTest(unittest.TestCase):
-    """Re-scoring a thin listing gives the score the pipeline would (follow-up to #11)."""
+    """Re-scoring a thin listing gives the score the pipeline would (follow-up to #11, #12)."""
 
-    def rescore(self, title_match, company_size, model_total):
-        """Process a one-listing queue; return the listing as saved afterwards."""
+    PROFILE = "Target role: lighthouse keeper"
+
+    def rescore(self, title_match=1.0, company_size="midmarket", model_total=1.0,
+                profile=PROFILE):
+        """Process a one-listing queue; return the listing as saved afterwards.
+
+        `profile` is the text of the pipeline's profile file; None means no such file.
+        """
         listing = {"title": "CX Manager", "company": "Intercom", "company_size": company_size}
         ratings = {"title_match": title_match, "domain_match": 1.0, "seniority_match": 1.0,
                    "requirements_fit": 1.0, "compensation_fit": 1.0}
@@ -79,16 +85,21 @@ class RescoredListingTest(unittest.TestCase):
         self.addCleanup(tmp.cleanup)
         queue = Path(tmp.name) / "enrich-queue.json"
         penalty_log = Path(tmp.name) / "floor_penalties.json"
+        profile_path = Path(tmp.name) / "candidate.md"
+        if profile is not None:
+            profile_path.write_text(profile)
         queue.write_text(json.dumps([{
             "item_id": "a", "title": "CX Manager", "company": "Intercom",
             "url": "https://example.com/jobs/1", "score": 0.6}]))
+        self.model = mock.Mock(side_effect=[
+            {"response": json.dumps(listing)}, {"response": json.dumps(score)}])
         with mock.patch.multiple(
             enrich_queue, QUEUE_PATH=queue,
             fetch_description=lambda *a: {"success": True, "description": "Lead the CX team."},
-            call_ollama=mock.Mock(side_effect=[
-                {"response": json.dumps(listing)}, {"response": json.dumps(score)}]),
+            call_ollama=self.model,
             warm_up_model=mock.DEFAULT, cool_down_model=mock.DEFAULT,
-        ), mock.patch.object(runner, "FLOOR_PENALTIES_PATH", penalty_log):
+        ), mock.patch.multiple(runner, FLOOR_PENALTIES_PATH=penalty_log,
+                               PROFILE_PATH=profile_path):
             enrich_queue.process_queue()
         # The pipeline already logged this listing once; re-scoring must not log it again.
         self.assertFalse(penalty_log.exists())
@@ -103,6 +114,16 @@ class RescoredListingTest(unittest.TestCase):
         # 0.25 is under the title floor (0.3), but its nearest rubric step, 0.4, is not.
         out = self.rescore(title_match=0.25, company_size="midmarket", model_total=0.8125)
         self.assertEqual(out["enriched_score"], 0.85)  # 0.75 + 0.4 * 0.25
+
+    def test_scores_against_the_pipeline_profile(self):
+        self.rescore()
+        scoring_prompt = self.model.call_args_list[1].args[0]
+        self.assertIn(self.PROFILE, scoring_prompt)
+
+    def test_stops_before_scoring_when_the_profile_is_missing(self):
+        with self.assertRaises(FileNotFoundError):
+            self.rescore(profile=None)
+        self.model.assert_not_called()
 
 
 class ResumedBatchTest(unittest.TestCase):

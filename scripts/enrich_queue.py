@@ -2,8 +2,8 @@
 """Enrich queue consumer — fetch full descriptions for low-signal items.
 
 Reads state/enrich-queue.json, fetches full job descriptions from URLs,
-re-runs extraction+scoring, and updates the queue with results. Items that
-score above threshold after enrichment are written to a supplemental briefing.
+re-runs extraction+scoring, and updates the queue with results. New scores are
+saved in the queue and printed in the log; no briefing is written.
 
 LinkedIn URLs require authentication and will be skipped (marked as
 fetch_failed). Non-LinkedIn career page URLs are fetched directly.
@@ -27,8 +27,8 @@ import requests
 import yaml
 
 from ollama_utils import warm_up_model, cool_down_model
-from runner import (apply_floor_penalties, inject_variables, load_prompt_template,
-                    snap_dimension_scores)
+from runner import (apply_floor_penalties, inject_variables, load_profile,
+                    load_prompt_template, snap_dimension_scores)
 from schemas import EXTRACTION_SCHEMA, SCORING_SCHEMA
 
 # ---------------------------------------------------------------------------
@@ -38,7 +38,6 @@ ROOT = Path(__file__).resolve().parent.parent
 QUEUE_PATH = ROOT / "state" / "enrich-queue.json"
 CONFIG_PATH = ROOT / "config" / "env.yaml"
 PLAN_PATH = ROOT / "plan.yaml"
-PROFILE_PATH = ROOT / "PROFILE.md"
 OUTPUT_DIR = ROOT / "output"
 STATE_DIR = ROOT / "state"
 RUN_LOG_DIR = ROOT / "run-log"
@@ -318,7 +317,7 @@ def process_queue(dry_run: bool = False, limit: int | None = None,
 
     config = load_config()
     plan_data = yaml.safe_load(open(PLAN_PATH))
-    profile = PROFILE_PATH.read_text() if PROFILE_PATH.exists() else ""
+    profile = load_profile()
 
     # Warm up model
     warm_up_model(model, config, log)
